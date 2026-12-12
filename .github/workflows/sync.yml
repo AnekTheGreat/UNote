@@ -1,9 +1,10 @@
 name: Sync the published build
 
+# Manual only. The nightly run had no work to do, and each failure mailed the
+# owner. Run it from the Actions tab when you want to check the repo against
+# what is live.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 4 * * *'
 
 permissions:
   contents: write
@@ -14,8 +15,12 @@ concurrency:
   group: sync
   cancel-in-progress: true
 
+# The files are read from the Pages site, because that is the address the phones
+# update from. The old freebuff.page address went away and answered 404 to every
+# file, so this job failed every night and mailed a failure report every night.
+# src/ and dev/ are not published, so they always come from the checkout.
 env:
-  LIVE: https://site-e28e804444934263a1f0838974d59f45.freebuff.page
+  LIVE: https://anekthegreat.github.io/UNote
 
 jobs:
   sync:
@@ -23,24 +28,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pull the published build and its sources
+      - name: Pull the published build
         run: |
           set -euo pipefail
-          mkdir -p src dev
           for f in index.html sw.js updates.json manifest.webmanifest \
-                   icon.svg icon-maskable.svg \
-                   src/shell.html src/app1.js src/app2.js src/app3.js dev/build.py; do
+                   icon.svg icon-maskable.svg; do
             curl -fsSL "$LIVE/$f" -o "$f"
           done
-          wc -c index.html sw.js src/app3.js
+          wc -c index.html sw.js updates.json
 
       - name: The page is the one src/ builds
         run: python3 dev/build.py --check
 
+      # The page may mention addresses as text and as links, so this looks at what the
+      # page actually loads and fetches - the same test the Check workflow runs.
       - name: The page stays self-contained
         run: |
-          if grep -qE 'https?://' index.html; then echo 'the page must not call out'; exit 1; fi
-          echo 'no external requests'
+          set -euo pipefail
+          python3 - <<'PY'
+          import re, sys
+          page = open('index.html', encoding='utf-8').read()
+          bad = []
+
+          loader = re.compile(r'<(script|link|img|source|video|audio|iframe|embed|object)\b[^>]*>', re.I)
+          for m in loader.finditer(page):
+              tag = m.group(0)
+              if re.search(r'\b(src|srcset|href|data|poster)\s*=\s*["\']?(https?:)?//', tag, re.I):
+                  bad.append(tag[:100])
+
+          for pattern, what in ((r'url\(\s*["\']?(https?:)?//', 'a url() from another origin'),
+                                (r'@import\s+(?:url\()?["\']?(https?:)?//', 'an @import from another origin')):
+              if re.search(pattern, page, re.I):
+                  bad.append(what)
+
+          for m in re.finditer(r'fetch\s*\([^;]{0,200}?\bhttps?://[^;]{0,200}?[\)\}]', page):
+              call = m.group(0)
+              if not re.search(r'OTA_HOME|updates\.json|anekthegreat\.github\.io/UNote/', call):
+                  bad.append(call[:110].replace('\n', ' '))
+
+          if bad:
+              print('the page must not load or call out to another origin:')
+              for item in bad[:10]:
+                  print('  ' + item)
+              sys.exit(1)
+          print('no external requests: nothing is loaded from another origin')
+          PY
 
       - name: Commit what changed
         run: |
