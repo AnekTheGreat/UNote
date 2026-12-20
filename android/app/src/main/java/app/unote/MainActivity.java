@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
 
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest micRequest;
+    private PlayTips playTips;
     private Insets lastBars;
     // How far the WebView has been shortened for the keyboard, in real pixels.
     private int kbPx;
@@ -136,6 +137,8 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Files(), "UNoteFile");
         web.addJavascriptInterface(new Alerts(), "UNoteAlert");
+        playTips = new PlayTips(this);
+        web.addJavascriptInterface(new SupportBridge(), "UNotePay");
 
         /* A WebView will not open a file picker by itself: without onShowFileChooser, the page's
            "photo or video" button does nothing at all. The microphone is refused for the same
@@ -751,7 +754,68 @@ public class MainActivity extends Activity {
             fileCallback.onReceiveValue(null);
             fileCallback = null;
         }
+        if (playTips != null) {
+            playTips.destroy();
+            playTips = null;
+        }
         super.onDestroy();
+    }
+
+    /** What window.UNotePay exposes to the page: whether this copy came from Google Play, and a
+     *  tip through Play Billing. A sideloaded copy has no Billing to charge and keeps the Stripe
+     *  pages the page carries. */
+    private class SupportBridge {
+
+        @JavascriptInterface
+        public boolean isPlay() {
+            try {
+                PackageManager pm = getPackageManager();
+                String installer;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    installer = pm.getInstallSourceInfo(getPackageName()).getInstallingPackageName();
+                } else {
+                    installer = pm.getInstallerPackageName(getPackageName());
+                }
+                return "com.android.vending".equals(installer);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void tip(final int dollars) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (playTips == null) {
+                        return;
+                    }
+                    playTips.buy(dollars, new PlayTips.Done() {
+                        @Override
+                        public void onResult(String result) {
+                            final String r = result == null ? "error" : result;
+                            String msg;
+                            if ("purchased".equals(r)) {
+                                msg = "Thanks for the tip!";
+                            } else if ("cancelled".equals(r)) {
+                                msg = "Tip cancelled";
+                            } else if ("pending".equals(r)) {
+                                msg = "Payment is pending - it will finish in Google Play";
+                            } else if ("not-found".equals(r)) {
+                                msg = "This tip is not set up in Google Play yet";
+                            } else if ("unavailable".equals(r)) {
+                                msg = "Google Play billing is not available on this phone";
+                            } else {
+                                msg = "Google Play billing didn't complete - try again";
+                            }
+                            android.widget.Toast.makeText(MainActivity.this, msg,
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                            tell("window.UNoteTipResult&&window.UNoteTipResult('" + r + "')");
+                        }
+                    });
+                }
+            });
+        }
     }
 
     private static byte[] readFile(File f) throws Exception {

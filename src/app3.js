@@ -365,6 +365,57 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && S.vault.key && Number(S.settings.autolock || 0) > 0) vaultActivity();
 });
 
+/* ---------------- support / donate ---------------- */
+/* A copy installed from Google Play takes tips through Google Play Billing; a sideloaded APK
+   and the browser keep the five Stripe Payment Links SideCut uses. A tip unlocks nothing. */
+const TIP_TIERS = [
+  { d: 2, url: 'https://buy.stripe.com/eVqcN48Yn37BeBOagIdMI00' },
+  { d: 5, url: 'https://buy.stripe.com/28E4gyb6vfUn1P2dsUdMI01' },
+  { d: 10, url: 'https://buy.stripe.com/4gM4gy5Mb8rVbpC1KcdMI02' },
+  { d: 25, url: 'https://buy.stripe.com/6oUdR8fmLaA351e1KcdMI03' },
+  { d: 50, url: 'https://buy.stripe.com/4gM8wOb6v23x8dqcoQdMI04' },
+];
+function supportBridge() {
+  return (typeof window !== 'undefined' && window.UNotePay && typeof window.UNotePay.tip === 'function') ? window.UNotePay : null;
+}
+function supportPlay() {
+  const b = supportBridge();
+  if (!b) return false;
+  try { return !!(typeof b.isPlay === 'function' && b.isPlay()); } catch (e) { return false; }
+}
+function supportDialog() {
+  const play = supportPlay();
+  const buttons = TIP_TIERS.map(t =>
+    '<a class="btn" data-tip-amount="' + t.d + '" href="' + t.url + '" target="_blank" rel="noopener" style="text-decoration:none">$' + t.d + '</a>'
+  ).join('');
+  const d = dialog({
+    title: 'Support UNote',
+    body: '<div class="hint" style="margin-top:0">UNote is free and has no ads. A tip is a thank you, and nothing unlocks \u2014 UNote is the same app either way.</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">' + buttons + '</div>' +
+      '<div class="hint" id="tipMsg">' + (play ? 'Google Play handles the payment.' : 'Stripe takes the payment on its own page.') + '</div>',
+    foot: '<div class="grow"></div><button class="btn primary" data-close="1">Close</button>',
+  });
+  $$('[data-close]', d).forEach(b => b.addEventListener('click', closeDialog));
+  $$('[data-tip-amount]', d).forEach(a => a.addEventListener('click', e => {
+    if (!supportPlay()) return;               // a sideloaded copy or the browser: the link opens Stripe
+    e.preventDefault();
+    const msg = $('#tipMsg', d);
+    if (msg) msg.textContent = 'Opening Google Play billing...';
+    try { supportBridge().tip(Number(a.dataset.tipAmount)); }
+    catch (err) { if (msg) msg.textContent = 'Google Play billing could not open.'; }
+  }));
+}
+window.UNoteTipResult = r => {
+  const msg = document.getElementById('tipMsg');
+  if (!msg) return;
+  if (r === 'purchased') msg.textContent = 'Thanks for the tip! You help keep UNote free and ad-free.';
+  else if (r === 'cancelled') msg.textContent = 'Tip cancelled \u2014 thanks for considering it!';
+  else if (r === 'pending') msg.textContent = 'Payment is pending \u2014 it will finish in Google Play.';
+  else if (r === 'not-found') msg.textContent = 'This tip is not set up in Google Play yet.';
+  else if (r === 'unavailable') msg.textContent = 'Google Play billing is not available on this phone.';
+  else msg.textContent = "Google Play billing didn't complete \u2014 try again.";
+};
+
 /* ---------------- settings ---------------- */
 const ACCENTS = ['#7c5cff', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#a855f7'];
 
@@ -681,6 +732,8 @@ function settingsDialog() {
         ? '<button class="listrow" style="margin-top:8px" onclick="resetBuiltInPage()"><span class="grow"><span class="lr-t">Go back to the built-in version</span><span class="lr-s">Throw away any page this app fetched over the air and use the copy that came inside the APK.</span></span><span class="chev">\u203a</span></button>'
         : '') + '</div>' +
 
+      '<div class="setsec"><h4>Support</h4><div class="sub">UNote is free and has no ads. A tip is a thank you, and nothing unlocks.</div>' +
+      '<button class="listrow" id="setSupport" style="margin-top:8px"><span class="grow"><span class="lr-t">\u2665 Support UNote</span><span class="lr-s">' + (supportPlay() ? 'Tip through Google Play.' : 'Tip through Stripe on a secure card page.') + '</span></span><span class="chev">\u203a</span></button></div>' +
       '<div class="setsec"><h4>About</h4><div class="sub">UNote - a notebook that links itself, with a vault that asks for a PIN. Made to be used for everything.</div>' +
               '<button class="listrow" data-apps="1" style="margin-top:10px"><span class="grow"><span class="lr-t">Other apps</span><span class="lr-s">FamTM, SideCut, MeasureT, My Hub and UJournal - the rest of the shelf.</span></span><span class="chev">›</span></button>' +
               '<a class="listrow" href="https://anekthegreat.github.io/UNote/privacy.html" target="_blank" rel="noopener" style="margin-top:8px;text-decoration:none"><span class="grow"><span class="lr-t">Privacy policy</span><span class="lr-s">What stays on this phone, and the one request the app makes.</span></span><span class="chev">›</span></a>' +
@@ -712,6 +765,7 @@ function settingsDialog() {
   $('#setLockNow', dlg).addEventListener('click', () => { closeDialog(); lockVault(); });
   $('#setChangePin', dlg).addEventListener('click', () => { closeDialog(); changePin(); });
   $('#setResetVault', dlg).addEventListener('click', () => { closeDialog(); resetVault(); });
+  $('#setSupport', dlg).addEventListener('click', () => { closeDialog(); supportDialog(); });
   $('#setCheck', dlg).addEventListener('click', async () => {
     const m = await checkUpdate(true);
     const el = $('#setUpdMsg');

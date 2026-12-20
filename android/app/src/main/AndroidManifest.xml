@@ -14,6 +14,10 @@
          buzzes for as long as the tap lasts and no longer. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Tips in the copy installed from Google Play. Google Play Billing needs this permission;
+         the sideloaded APK uses Stripe in the browser instead. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
+
     <!-- Reminders. A reminder is a line of text and a time; the phone's own alarm clock rings it, so
          it has to be allowed to notify, to arm an alarm, and to arm them again after a reboot. The
          page asks for the notification permission the first time a reminder is written. Nothing

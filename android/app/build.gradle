@@ -73,6 +73,8 @@ dependencies {
     // For the window insets on Android 15 and later, where the page would otherwise draw
     // under the status bar.
     implementation 'androidx.core:core:1.13.1'
+    // Tips in the copy installed from Google Play.
+    implementation 'com.android.billingclient:billing:9.2.1'
 }
 
 // The page in the repository is the only copy: copy it into the APK at build time
