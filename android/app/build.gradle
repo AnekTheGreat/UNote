@@ -75,6 +75,12 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
     // Tips in the copy installed from Google Play.
     implementation 'com.android.billingclient:billing:9.2.1'
+    // Billing brings an older Kotlin stdlib-jdk7/jdk8 next to the newer kotlin-stdlib.
+    // Align them so the APK does not contain duplicate Kotlin classes.
+    constraints {
+        implementation 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+        implementation 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+    }
 }
 
 // The page in the repository is the only copy: copy it into the APK at build time
